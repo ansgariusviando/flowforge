@@ -1,9 +1,19 @@
+import type { ZodType } from 'zod';
+import { validateNodeOutput } from './contracts';
 import { getExecutionWaves } from './dag';
 import type { WorkflowEdge, WorkflowNode } from './dag';
 import { executeWithRetry } from './resilience';
 import type { RetryPolicy } from './resilience';
 
-export type NodeStatus = 'idle' | 'running' | 'retrying' | 'success' | 'failed';
+
+
+export type NodeStatus =
+  | 'idle'
+  | 'running'
+  | 'retrying'
+  | 'waiting_approval'
+  | 'success'
+  | 'failed';
 
 export interface DeadLetterEntry {
   runId: string;
@@ -12,13 +22,22 @@ export interface DeadLetterEntry {
   failedAt: string;
 }
 
+export interface ApprovalRequest {
+  runId: string;
+  node: WorkflowNode;
+  outputs: Record<string, unknown>;
+}
+
 export interface RunWorkflowOptions {
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
-  executeNode: (node: WorkflowNode) => Promise<void>;
+  executeNode: (node: WorkflowNode, outputs: Record<string, unknown>) => Promise<unknown>;
   retryPolicy?: RetryPolicy;
   runId?: string;
   completedKeys?: Set<string>;
+  outputSchemas?: Record<string, ZodType<unknown>>;
+  requiresApproval?: (node: WorkflowNode, outputs: Record<string, unknown>) => boolean;
+  onApprovalRequired?: (request: ApprovalRequest) => Promise<boolean>;
   onStatusChange?: (nodeId: string, status: NodeStatus, detail?: string) => void;
   onDeadLetter?: (entry: DeadLetterEntry) => void;
 }
@@ -36,11 +55,15 @@ export async function runWorkflow({
   retryPolicy = DEFAULT_POLICY,
   runId = 'default-run',
   completedKeys,
+  outputSchemas,
+  requiresApproval,
+  onApprovalRequired,
   onStatusChange,
   onDeadLetter,
 }: RunWorkflowOptions): Promise<string[][]> {
   const waves = getExecutionWaves(nodes, edges);
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const outputs: Record<string, unknown> = {};
 
   for (const wave of waves) {
     await Promise.all(
@@ -54,10 +77,29 @@ export async function runWorkflow({
           return;
         }
 
+        if (requiresApproval?.(node, outputs)) {
+          onStatusChange?.(nodeId, 'waiting_approval', 'Awaiting human approval');
+          const approved = onApprovalRequired
+            ? await onApprovalRequired({ runId, node, outputs: { ...outputs } })
+            : false;
+
+          if (!approved) {
+            const rejectionMsg = `Rejected by human reviewer at "${nodeId}"`;
+            onStatusChange?.(nodeId, 'failed', rejectionMsg);
+            onDeadLetter?.({
+              runId,
+              nodeId,
+              error: rejectionMsg,
+              failedAt: new Date().toISOString(),
+            });
+            throw new Error(rejectionMsg);
+          }
+        }
+
         onStatusChange?.(nodeId, 'running');
         try {
-          await executeWithRetry(
-            () => executeNode(node),
+          const rawOutput = await executeWithRetry(
+            () => executeNode(node, outputs),
             retryPolicy,
             (info) => {
               onStatusChange?.(
@@ -67,6 +109,11 @@ export async function runWorkflow({
               );
             },
           );
+
+          const schema = outputSchemas?.[nodeId];
+          const validated = schema ? validateNodeOutput(nodeId, schema, rawOutput) : rawOutput;
+
+          outputs[nodeId] = validated;
           completedKeys?.add(idempotencyKey);
           onStatusChange?.(nodeId, 'success');
         } catch (err) {

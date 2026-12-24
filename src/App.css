@@ -266,3 +266,49 @@
   font-family: ui-monospace, SFMono-Regular, monospace;
   color: rgb(235, 195, 118);
 }
+
+.status-waiting_approval {
+  border-color: rgb(92, 148, 214);
+  background-color: rgb(30, 42, 56);
+}
+
+.status-waiting_approval .node-status {
+  background-color: rgb(52, 86, 128);
+  color: rgb(206, 228, 250);
+}
+
+.approval-panel {
+  margin-top: 1.25rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 0.75rem;
+  background-color: rgb(28, 39, 52);
+  border: 0.0625rem solid rgb(92, 148, 214);
+}
+
+.approval-panel h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1rem;
+  color: rgb(206, 228, 250);
+}
+
+.approval-meta {
+  margin: 0 0 0.9rem;
+  font-size: 0.875rem;
+  color: rgb(202, 210, 222);
+}
+
+.approval-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.btn-approve {
+  background-color: rgb(56, 128, 86);
+  color: rgb(242, 248, 244);
+}
+
+.btn-reject {
+  background-color: rgb(148, 62, 68);
+  color: rgb(252, 240, 240);
+}

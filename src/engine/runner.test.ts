@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runWorkflow } from './runner';
 import type { NodeStatus } from './runner';
+import { AiSummaryOutputSchema } from './contracts';
 
 describe('Workflow Runner', () => {
   it('executes parallel branches in the same wave before running downstream nodes', async () => {
@@ -137,4 +138,74 @@ describe('Workflow Runner', () => {
 
     expect(deadLetters).toEqual([{ nodeId: 'ai', error: 'Permanent 500'}]);
  })
+ it('blocks hallucinated output using Zod schema and logs dead-letter', async () => {
+    const nodes = [
+        { id: 'ai', label: 'AI Summary'},
+        { id: 'save', label: 'Save Report'},
+    ];
+    const edges = [{ from: 'ai', to: 'save' }];
+    const executed: string[] = [];
+    const deadLetters: string[] = [];
+    
+    await expect(
+        runWorkflow({
+            nodes,
+            edges,
+            outputSchemas: { ai: AiSummaryOutputSchema },
+        executeNode: async (node) => {
+          executed.push(node.id);
+          if (node.id === 'ai') return { summary: 'bad', riskScore: 'high' };
+          return { saved: true };
+        },
+        onDeadLetter: (entry) => deadLetters.push(entry.error),
+      }),
+    ).rejects.toThrow(/Schema contract failed/);
+
+    expect(executed).toEqual(['ai']);
+    expect(deadLetters).toHaveLength(1);
+  });
+
+  it('pauses for human approval and continues when approved', async () => {
+    const nodes = [
+      { id: 'ai', label: 'AI Summary' },
+      { id: 'save', label: 'Save Report' },
+    ];
+    const edges = [{ from: 'ai', to: 'save' }];
+    const statuses: string[] = [];
+
+    await runWorkflow({
+      nodes,
+      edges,
+      requiresApproval: (node) => node.id === 'save',
+      onApprovalRequired: async () => true,
+      onStatusChange: (id, status) => statuses.push(`${id}:${status}`),
+      executeNode: async () => ({ ok: true }),
+    });
+
+    expect(statuses).toContain('save:waiting_approval');
+    expect(statuses).toContain('save:success');
+  });
+
+  it('halts workflow and records dead-letter when human rejects', async () => {
+    const nodes = [
+      { id: 'ai', label: 'AI Summary' },
+      { id: 'save', label: 'Save Report' },
+    ];
+    const edges = [{ from: 'ai', to: 'save' }];
+    const executed: string[] = [];
+
+    await expect(
+      runWorkflow({
+        nodes,
+        edges,
+        requiresApproval: (node) => node.id === 'save',
+        onApprovalRequired: async () => false,
+        executeNode: async (node) => {
+          executed.push(node.id);
+        },
+      }),
+    ).rejects.toThrow(/Rejected by human reviewer/);
+
+    expect(executed).toEqual(['ai']);
+  });
 });
