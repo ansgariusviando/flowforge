@@ -197,3 +197,72 @@
   background-color: rgb(118, 46, 40);
   color: rgb(246, 182, 182);
 }
+
+.btn-warn-active {
+  background-color: rgb(138, 102, 42);
+  color: rgb(248, 242, 228);
+  border-color: rgb(206, 158, 72);
+}
+
+.status-retrying {
+  background-color: rgb(56, 42, 62);
+  border-color: rgb(186, 134, 212);
+  transform: translateY(-0.15rem);
+}
+
+.status-retrying .node-status {
+  background-color: rgb(92, 64, 112);
+  color: rgb(232, 198, 248);
+}
+
+.node-detail {
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+  color: rgb(186, 194, 206);
+}
+
+.dlq-panel {
+  margin-top: 1.5rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: 0.75rem;
+  background-color: rgb(35, 31, 36);
+  border: 0.0625rem solid rgb(124, 68, 74);
+}
+
+.dlq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.dlq-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: rgb(242, 174, 174);
+}
+
+.dlq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.dlq-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.45rem;
+  background-color: rgb(46, 36, 40);
+  font-size: 0.82rem;
+}
+
+.dlq-meta {
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  color: rgb(235, 195, 118);
+}

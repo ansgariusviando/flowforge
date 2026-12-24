@@ -72,4 +72,69 @@ describe('Workflow Runner', () => {
     expect(executed).toEqual(['email', 'ai']);
     expect(history).toContainEqual({ id: 'ai', status: 'failed' });
   });
+
+  it('retries flaky nodes and skips already-completed idempotency keys', async () => {
+    const nodes = [
+        { id: 'email', label: 'Email In'},
+        { id: 'ai', label: 'AI Summary'},
+    ];
+    const edges = [{ from: 'email', to: 'ai'}];
+
+    const completedKeys = new Set<string>();
+    const statuses: string[] = [];
+    let emailRuns = 0;
+    let aiRuns = 0;
+
+    await runWorkflow({
+        nodes, 
+        edges,
+        runId: 'run-42',
+        completedKeys,
+        retryPolicy: { maxRetries: 2, baseDelayMs: 5, timeoutMs: 200, jitterMs: 0},
+        onStatusChange: (id, status) => statuses.push(`${id}:${status}`),
+        executeNode: async (node) => {
+            if (node.id === 'email') emailRuns++;
+            if (node.id === 'ai') {
+                aiRuns++;
+                if (aiRuns === 1) throw new Error('Glitch 504');
+            }
+        },
+    });
+
+    await runWorkflow({
+        nodes, 
+        edges,
+        runId: 'run-42',
+        completedKeys,
+     
+        executeNode: async (node) => {
+            if (node.id === 'email') emailRuns++;
+            if (node.id === 'ai') aiRuns++;
+        },
+    });
+
+    expect(statuses).toContain('ai:retrying');
+    expect(emailRuns).toBe(1);
+    expect(aiRuns).toBe(2);
+  });
+
+  it('records a dead-letter entry when a node exhaust all retries', async () => {
+    const nodes = [{ id: 'ai', label: 'AI Summary'}];
+    const deadLetters : Array<{ nodeId: string; error: string }> = [];
+
+    await expect(
+        runWorkflow({
+        nodes, 
+        edges: [],
+        runId: 'run-99',
+         retryPolicy: { maxRetries: 2, baseDelayMs: 5, timeoutMs: 200, jitterMs: 0},
+         onDeadLetter: (entry) => deadLetters.push({ nodeId: entry.nodeId, error : entry.error}),
+         executeNode: async () => {
+            throw new Error('Permanent 500');
+         },
+        }),
+    ).rejects.toThrow('Permanent 500');
+
+    expect(deadLetters).toEqual([{ nodeId: 'ai', error: 'Permanent 500'}]);
+ })
 });
