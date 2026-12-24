@@ -8,10 +8,10 @@ export interface WorkflowEdge {
     to: string;
 }
 
-export function getExecutionOrder(
+export function getExecutionWaves(
     nodes: WorkflowNode[],
     edges: WorkflowEdge[],
-): string[] {
+): string[][] {
     const inDegree = new Map<string, number>();
     const nextNodes =new Map<string, string[]>();
 
@@ -25,25 +25,38 @@ export function getExecutionOrder(
         inDegree.set(edge.to, (inDegree.get(edge.to) ?? 0) + 1);
     }
 
-    const queue: string[] =[];
+    let currentWave: string[] = [];
     for (const[id, degree] of inDegree) {
-        if(degree === 0) queue.push(id);
+        if(degree === 0) currentWave.push(id);
     }
 
-    const order: string[] = [];
-    while (queue.length > 0) {
-        const current = queue.shift()!;
-        order.push(current);
+    const waves: string[][] = [];
+    let processedCount = 0;
+
+    while (currentWave.length > 0) {
+        waves.push(currentWave);
+        processedCount += currentWave.length;
         
+        const nextWave: string[] = [];
+        for (const current of currentWave) {
         for (const neighbor of nextNodes.get(current) ?? []) {
             const updated = (inDegree.get(neighbor) ?? 0) - 1;
             inDegree.set(neighbor, updated);
-            if (updated === 0) queue.push(neighbor);
+            if (updated === 0) nextWave.push(neighbor);
+         }
         }
+        currentWave = nextWave;
     }
 
-    if (order.length !== nodes.length) {
+    if (processedCount !== nodes.length) {
         throw new Error('Cycle detected: workflow cannot loop back to itself');
     }
-    return order;
+    return waves;
+}
+
+export function getExecutionOrder (
+    nodes: WorkflowNode[],
+    edges: WorkflowEdge[],
+): string[] {
+    return getExecutionWaves(nodes, edges).flat();
 }
