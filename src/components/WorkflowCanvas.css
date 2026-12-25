@@ -1,0 +1,169 @@
+.canvas-shell {
+  position: relative;
+  width: 100%;
+  height: 27rem;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  border: 0.0625rem solid var(--border-subtle);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.canvas-shell.is-dragging {
+  cursor: grabbing;
+}
+
+.canvas-hud {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 0.0625rem solid var(--border-subtle);
+}
+
+.canvas-zoom-readout {
+  min-width: 3.1rem;
+  text-align: center;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  color: var(--text-secondary);
+}
+
+.canvas-hint {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  z-index: 2;
+  margin: 0;
+  padding: 0.3rem 0.65rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  background-color: var(--bg-surface);
+  border: 0.0625rem solid var(--border-subtle);
+  pointer-events: none;
+}
+
+.canvas-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.canvas-grid-dot {
+  fill: var(--border-strong);
+}
+
+.canvas-edge {
+  fill: none;
+  stroke: var(--accent-bg);
+  stroke-width: 0.14rem;
+  opacity: 0.85;
+}
+
+.canvas-edge-cycle {
+  stroke: var(--danger-border);
+  stroke-dasharray: 0.45rem 0.3rem;
+}
+
+.canvas-node {
+  cursor: move;
+}
+
+.canvas-node-rect {
+  fill: var(--bg-surface);
+  stroke: var(--border-strong);
+  stroke-width: 0.125rem;
+  transition: fill 0.2s ease, stroke 0.2s ease;
+}
+
+.canvas-node.status-running .canvas-node-rect {
+  fill: var(--status-running-surface);
+  stroke: var(--status-running-border);
+}
+
+.canvas-node.status-retrying .canvas-node-rect {
+  fill: var(--status-retrying-surface);
+  stroke: var(--status-retrying-border);
+}
+
+.canvas-node.status-waiting_approval .canvas-node-rect {
+  fill: var(--info-surface);
+  stroke: var(--info-border);
+}
+
+.canvas-node.status-success .canvas-node-rect {
+  fill: var(--status-success-surface);
+  stroke: var(--status-success-border);
+}
+
+.canvas-node.status-failed .canvas-node-rect {
+  fill: var(--danger-surface);
+  stroke: var(--danger-border);
+}
+
+.canvas-node-id {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  fill: var(--text-muted);
+}
+
+.canvas-node-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  fill: var(--text-primary);
+}
+
+.canvas-node-status {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  fill: var(--text-secondary);
+}
+
+.canvas-node.status-running .canvas-node-status {
+  fill: var(--status-running-text);
+}
+
+.canvas-node.status-retrying .canvas-node-status {
+  fill: var(--status-retrying-text);
+}
+
+.canvas-node.status-waiting_approval .canvas-node-status {
+  fill: var(--info-text);
+}
+
+.canvas-node.status-success .canvas-node-status {
+  fill: var(--status-success-text);
+}
+
+.canvas-node.status-failed .canvas-node-status {
+  fill: var(--danger-text);
+}
+
+.canvas-node-detail {
+  font-size: 0.68rem;
+  fill: var(--text-muted);
+}
+
+.canvas-port-in {
+  fill: var(--info-border);
+  stroke: var(--bg-surface);
+  stroke-width: 0.125rem;
+}
+
+.canvas-port-out {
+  fill: var(--accent-bg);
+  stroke: var(--bg-surface);
+  stroke-width: 0.125rem;
+}

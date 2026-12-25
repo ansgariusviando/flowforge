@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { CanvasNode } from './canvas/geometry';
+import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { AiSummaryOutputSchema } from './engine/contracts';
 import type { AiSummaryOutput } from './engine/contracts';
-import { getExecutionWaves } from './engine/dag';
-import type { WorkflowEdge, WorkflowNode } from './engine/dag';
+import type { WorkflowEdge } from './engine/dag';
 import { runWorkflow } from './engine/runner';
 import type { DeadLetterEntry, NodeStatus } from './engine/runner';
 import './App.css';
@@ -16,11 +17,11 @@ interface PendingApproval {
   resolve: (approved: boolean) => void;
 }
 
-const NODES: WorkflowNode[] = [
-  { id: 'email', label: 'Email In' },
-  { id: 'ai', label: 'AI Summary' },
-  { id: 'spam', label: 'Spam Check' },
-  { id: 'save', label: 'Save Report' },
+const INITIAL_NODES: CanvasNode[] = [
+  { id: 'email', label: 'Email In', x: 24, y: 145 },
+  { id: 'ai', label: 'AI Summary', x: 300, y: 55 },
+  { id: 'spam', label: 'Spam Check', x: 300, y: 235 },
+  { id: 'save', label: 'Save Report', x: 580, y: 145 },
 ];
 
 const VALID_EDGES: WorkflowEdge[] = [
@@ -29,9 +30,6 @@ const VALID_EDGES: WorkflowEdge[] = [
   { from: 'ai', to: 'save' },
   { from: 'spam', to: 'save' },
 ];
-
-const WAVES = getExecutionWaves(NODES, VALID_EDGES);
-const NODE_MAP = new Map(NODES.map((node) => [node.id, node]));
 
 const NODE_DELAY_MS: Record<string, number> = {
   email: 350,
@@ -59,6 +57,7 @@ const AI_MODE_LABEL: Record<AiMode, string> = {
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
+  const [nodes, setNodes] = useState<CanvasNode[]>(INITIAL_NODES);
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [details, setDetails] = useState<Record<string, string>>({});
   const [isRunning, setIsRunning] = useState(false);
@@ -68,8 +67,27 @@ export default function App() {
   const [deadLetters, setDeadLetters] = useState<DeadLetterEntry[]>([]);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   const completedKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const activeEdges: WorkflowEdge[] = hasCycleBug
+    ? [...VALID_EDGES, { from: 'save', to: 'email' }]
+    : VALID_EDGES;
+
+  function handleMoveNode(nodeId: string, x: number, y: number) {
+    setNodes((prev) =>
+      prev.map((node) => (node.id === nodeId ? { ...node, x, y } : node)),
+    );
+  }
+
+  function handleResetLayout() {
+    setNodes(INITIAL_NODES);
+  }
 
   function handleDecision(approved: boolean) {
     if (!pendingApproval) return;
@@ -94,16 +112,12 @@ export default function App() {
       setActiveRunId(runId);
     }
 
-    const edges: WorkflowEdge[] = hasCycleBug
-      ? [...VALID_EDGES, { from: 'save', to: 'email' }]
-      : VALID_EDGES;
-
     let aiAttempts = 0;
 
     try {
       await runWorkflow({
-        nodes: NODES,
-        edges,
+        nodes,
+        edges: activeEdges,
         runId,
         completedKeys: completedKeysRef.current,
         outputSchemas: { ai: AiSummaryOutputSchema },
@@ -179,10 +193,18 @@ export default function App() {
   return (
     <main className="studio">
       <header className="studio-header">
-        <span className="badge">FlowForge v0.4 · Zod Contracts + Human-in-the-Loop</span>
-        <h1>Workflow Execution Runner</h1>
+        <div className="header-top">
+          <span className="badge">FlowForge v0.5 · Infinite Node Canvas</span>
+          <button
+            className="btn btn-secondary btn-compact"
+            onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? 'Light Matte' : 'Dark Matte'}
+          </button>
+        </div>
+        <h1>Visual Workflow Studio</h1>
         <p className="subtitle">
-          Parallel DAG + Resilience + Idempotency + Zod Schema Guard + Human Approval Gate.
+          Pan &amp; Zoom-to-Cursor Canvas + Cubic Bezier Edges wired directly to your Sprint 1 DAG Engine.
         </p>
       </header>
 
@@ -247,35 +269,14 @@ export default function App() {
         </div>
       )}
 
-      <section className="canvas" aria-label="Parallel workflow graph">
-        {WAVES.map((wave, waveIndex) => (
-          <div className="wave-group" key={waveIndex}>
-            <div className="wave-column">
-              <span className="wave-label">
-                Wave {waveIndex + 1}
-                {wave.length > 1 ? ' · Parallel' : ''}
-              </span>
-              {wave.map((nodeId) => {
-                const node = NODE_MAP.get(nodeId);
-                if (!node) return null;
-                const status = statuses[node.id] ?? 'idle';
-                const detail = details[node.id];
-                return (
-                  <article className={`node-card status-${status}`} key={node.id}>
-                    <span className="node-id">{node.id}</span>
-                    <h2 className="node-title">{node.label}</h2>
-                    <span className="node-status">{status}</span>
-                    {detail && <p className="node-detail">{detail}</p>}
-                  </article>
-                );
-              })}
-            </div>
-            {waveIndex < WAVES.length - 1 && (
-              <span className="edge-arrow" aria-hidden="true">→</span>
-            )}
-          </div>
-        ))}
-      </section>
+      <WorkflowCanvas
+        nodes={nodes}
+        edges={activeEdges}
+        statuses={statuses}
+        details={details}
+        onMoveNode={handleMoveNode}
+        onResetLayout={handleResetLayout}
+      />
 
       {deadLetters.length > 0 && (
         <section className="dlq-panel" aria-label="Dead-letter trace">

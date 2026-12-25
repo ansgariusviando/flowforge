@@ -1,3 +1,5 @@
+@import './styles/tokens.css';
+
 *,
 *::before,
 *::after {
@@ -8,7 +10,8 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: system-ui, -apple-system, sans-serif;
-  background-color: rgb(24, 27, 32);
-  color: rgb(232, 236, 241);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
   line-height: 1.5;
+  transition: background-color
 }

@@ -1,23 +1,31 @@
 .studio {
-  max-width: 56rem;
+  max-width: 58rem;
   margin: 0 auto;
-  padding: 3rem 1.5rem;
+  padding: 2.5rem 1.5rem;
 }
 
 .studio-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.75rem;
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
 .badge {
   display: inline-block;
   padding: 0.25rem 0.75rem;
-  border-radius: 999em;
+  border-radius: var(--radius-pill);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.04em;
-  background-color: rgb(38, 52, 50);
-  color: rgb(138, 206, 192);
-  border: 0.0625rem solid rgb(68, 128, 118);
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+  border: 0.0625rem solid var(--badge-border);
 }
 
 .studio-header h1 {
@@ -27,7 +35,7 @@
 
 .subtitle {
   margin: 0;
-  color: rgb(156, 165, 179);
+  color: var(--text-muted);
 }
 
 .controls {
@@ -39,12 +47,17 @@
 
 .btn {
   padding: 0.65rem 1.25rem;
-  border-radius: 0.5rem;
+  border-radius: var(--radius-sm);
   border: 0.0625rem solid transparent;
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-compact {
+  padding: 0.4rem 0.85rem;
+  font-size: 0.82rem;
 }
 
 .btn:disabled {
@@ -53,180 +66,87 @@
 }
 
 .btn-primary {
-  background-color: rgb(66, 135, 122);
-  color: rgb(242, 247, 246);
+  background-color: var(--accent-bg);
+  color: var(--accent-fg);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: rgb(79, 154, 140);
+  background-color: var(--accent-bg-hover);
 }
 
 .btn-secondary {
-  background-color: rgb(39, 44, 52);
-  color: rgb(212, 219, 228);
-  border-color: rgb(68, 76, 89);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: rgb(49, 55, 65);
+  background-color: var(--bg-surface-hover);
+}
+
+.btn-warn-active {
+  background-color: var(--warn-bg);
+  color: var(--warn-fg);
+  border-color: var(--warn-border);
 }
 
 .btn-danger-active {
-  background-color: rgb(148, 62, 66);
-  color: rgb(248, 236, 236);
-  border-color: rgb(199, 92, 92);
+  background-color: var(--danger-bg);
+  color: var(--danger-fg);
+  border-color: var(--danger-border);
+}
+
+.btn-approve {
+  background-color: var(--approve-bg);
+  color: var(--approve-fg);
+}
+
+.btn-reject {
+  background-color: var(--danger-bg);
+  color: var(--danger-fg);
 }
 
 .error-banner {
   margin-bottom: 1.5rem;
   padding: 0.9rem 1.1rem;
-  border-radius: 0.6rem;
-  background-color: rgb(56, 33, 36);
-  border: 0.0625rem solid rgb(194, 88, 88);
-  color: rgb(242, 168, 168);
+  border-radius: var(--radius-md);
+  background-color: var(--danger-surface);
+  border: 0.0625rem solid var(--danger-border);
+  color: var(--danger-text);
 }
 
-.canvas {
+.approval-panel {
+  margin-bottom: 1.25rem;
+  padding: 1.15rem 1.25rem;
+  border-radius: var(--radius-md);
+  background-color: var(--info-surface);
+  border: 0.0625rem solid var(--info-border);
+}
+
+.approval-panel h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1rem;
+  color: var(--info-text);
+}
+
+.approval-meta {
+  margin: 0 0 0.9rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.approval-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 2rem 1.5rem;
-  border-radius: 0.85rem;
-  background-color: rgb(31, 35, 42);
-  border: 0.0625rem solid rgb(52, 59, 70);
-}
-
-.node-group {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.node-card {
-  min-width: 11.5rem;
-  padding: 1rem 1.15rem;
-  border-radius: 0.65rem;
-  background-color: rgb(39, 44, 52);
-  border: 0.125rem solid rgb(68, 76, 89);
-  transition: border-color 0.25s ease, background-color 0.25s ease, transform 0.2s ease;
-}
-
-.node-id {
-  display: block;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(148, 158, 173);
-}
-
-.node-title {
-  margin: 0.25rem 0 0.6rem;
-  font-size: 1.05rem;
-}
-
-.node-status {
-  display: inline-block;
-  padding: 0.15rem 0.55rem;
-  border-radius: 999em;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  background-color: rgb(52, 58, 68);
-  color: rgb(186, 194, 206);
-}
-
-.status-running {
-  background-color: rgb(54, 47, 34);
-  border-color: rgb(214, 163, 74);
-  transform: translateY(-0.2rem);
-}
-
-.status-running .node-status {
-  background-color: rgb(92, 74, 38);
-  color: rgb(242, 206, 132);
-}
-
-.status-success {
-  background-color: rgb(33, 50, 42);
-  border-color: rgb(86, 163, 122);
-}
-
-.status-success .node-status {
-  background-color: rgb(46, 84, 65);
-  color: rgb(154, 224, 184);
-}
-
-.edge-arrow {
-  font-size: 1.4rem;
-  color: rgb(122, 132, 148);
-}
-
-.cycle-note {
-  margin-top: 1rem;
-  font-size: 0.88rem;
-  color: rgb(232, 146, 146);
-}
-
-.wave-group {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-}
-
-.wave-column {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.wave-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: rgb(138, 206, 192);
-}
-
-.status-failed {
-  background-color: rgb(56, 33, 36);
-  border-color: rgb(199, 92, 92);
-}
-
-.status-failed .node-status {
-  background-color: rgb(118, 46, 40);
-  color: rgb(246, 182, 182);
-}
-
-.btn-warn-active {
-  background-color: rgb(138, 102, 42);
-  color: rgb(248, 242, 228);
-  border-color: rgb(206, 158, 72);
-}
-
-.status-retrying {
-  background-color: rgb(56, 42, 62);
-  border-color: rgb(186, 134, 212);
-  transform: translateY(-0.15rem);
-}
-
-.status-retrying .node-status {
-  background-color: rgb(92, 64, 112);
-  color: rgb(232, 198, 248);
-}
-
-.node-detail {
-  margin: 0.5rem 0 0;
-  font-size: 0.75rem;
-  color: rgb(186, 194, 206);
+  gap: 0.65rem;
 }
 
 .dlq-panel {
   margin-top: 1.5rem;
   padding: 1.15rem 1.25rem;
-  border-radius: 0.75rem;
-  background-color: rgb(35, 31, 36);
-  border: 0.0625rem solid rgb(124, 68, 74);
+  border-radius: var(--radius-md);
+  background-color: var(--dlq-surface);
+  border: 0.0625rem solid var(--dlq-border);
 }
 
 .dlq-header {
@@ -240,7 +160,7 @@
 .dlq-header h2 {
   margin: 0;
   font-size: 1rem;
-  color: rgb(242, 174, 174);
+  color: var(--danger-text);
 }
 
 .dlq-list {
@@ -257,58 +177,12 @@
   flex-wrap: wrap;
   gap: 0.65rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 0.45rem;
-  background-color: rgb(46, 36, 40);
+  border-radius: var(--radius-sm);
+  background-color: var(--dlq-item-bg);
   font-size: 0.82rem;
 }
 
 .dlq-meta {
   font-family: ui-monospace, SFMono-Regular, monospace;
-  color: rgb(235, 195, 118);
-}
-
-.status-waiting_approval {
-  border-color: rgb(92, 148, 214);
-  background-color: rgb(30, 42, 56);
-}
-
-.status-waiting_approval .node-status {
-  background-color: rgb(52, 86, 128);
-  color: rgb(206, 228, 250);
-}
-
-.approval-panel {
-  margin-top: 1.25rem;
-  padding: 1.15rem 1.25rem;
-  border-radius: 0.75rem;
-  background-color: rgb(28, 39, 52);
-  border: 0.0625rem solid rgb(92, 148, 214);
-}
-
-.approval-panel h2 {
-  margin: 0 0 0.45rem;
-  font-size: 1rem;
-  color: rgb(206, 228, 250);
-}
-
-.approval-meta {
-  margin: 0 0 0.9rem;
-  font-size: 0.875rem;
-  color: rgb(202, 210, 222);
-}
-
-.approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-}
-
-.btn-approve {
-  background-color: rgb(56, 128, 86);
-  color: rgb(242, 248, 244);
-}
-
-.btn-reject {
-  background-color: rgb(148, 62, 68);
-  color: rgb(252, 240, 240);
+  color: var(--dlq-meta);
 }

@@ -1,0 +1,122 @@
+:root {
+  --bg-app: rgb(24, 27, 32);
+  --bg-canvas: rgb(31, 35, 42);
+  --bg-surface: rgb(39, 44, 52);
+  --bg-surface-hover: rgb(49, 55, 65);
+  --border-subtle: rgb(52, 59, 70);
+  --border-strong: rgb(68, 76, 89);
+
+  --text-primary: rgb(232, 236, 241);
+  --text-secondary: rgb(186, 194, 206);
+  --text-muted: rgb(148, 158, 173);
+
+  --accent-bg: rgb(66, 135, 122);
+  --accent-bg-hover: rgb(79, 154, 140);
+  --accent-fg: rgb(242, 247, 246);
+  --badge-bg: rgb(38, 52, 50);
+  --badge-fg: rgb(138, 206, 192);
+  --badge-border: rgb(68, 128, 118);
+
+  --warn-bg: rgb(138, 102, 42);
+  --warn-fg: rgb(248, 242, 228);
+  --warn-border: rgb(206, 158, 72);
+
+  --danger-bg: rgb(148, 62, 66);
+  --danger-fg: rgb(248, 236, 236);
+  --danger-border: rgb(199, 92, 92);
+  --danger-surface: rgb(56, 33, 36);
+  --danger-text: rgb(242, 168, 168);
+
+  --info-surface: rgb(28, 39, 52);
+  --info-border: rgb(92, 148, 214);
+  --info-pill-bg: rgb(52, 86, 128);
+  --info-text: rgb(206, 228, 250);
+
+  --status-idle-bg: rgb(52, 58, 68);
+  --status-running-surface: rgb(54, 47, 34);
+  --status-running-border: rgb(214, 163, 74);
+  --status-running-pill: rgb(92, 74, 38);
+  --status-running-text: rgb(242, 206, 132);
+
+  --status-retrying-surface: rgb(56, 42, 62);
+  --status-retrying-border: rgb(186, 134, 212);
+  --status-retrying-pill: rgb(92, 64, 112);
+  --status-retrying-text: rgb(232, 198, 248);
+
+  --status-success-surface: rgb(33, 50, 42);
+  --status-success-border: rgb(86, 163, 122);
+  --status-success-pill: rgb(46, 84, 65);
+  --status-success-text: rgb(154, 224, 184);
+
+  --dlq-surface: rgb(35, 31, 36);
+  --dlq-border: rgb(124, 68, 74);
+  --dlq-item-bg: rgb(46, 36, 40);
+  --dlq-meta: rgb(235, 195, 118);
+
+  --approve-bg: rgb(56, 128, 86);
+  --approve-fg: rgb(242, 248, 244);
+
+  --radius-sm: 0.45rem;
+  --radius-md: 0.65rem;
+  --radius-lg: 0.85rem;
+  --radius-pill: 999em;
+}
+
+:root[data-theme='light'] {
+  --bg-app: rgb(241, 240, 235);
+  --bg-canvas: rgb(232, 230, 224);
+  --bg-surface: rgb(249, 248, 245);
+  --bg-surface-hover: rgb(238, 236, 230);
+  --border-subtle: rgb(210, 207, 198);
+  --border-strong: rgb(176, 173, 164);
+
+  --text-primary: rgb(32, 36, 42);
+  --text-secondary: rgb(72, 79, 89);
+  --text-muted: rgb(104, 112, 124);
+
+  --accent-bg: rgb(48, 112, 100);
+  --accent-bg-hover: rgb(39, 94, 84);
+  --accent-fg: rgb(248, 250, 249);
+  --badge-bg: rgb(222, 238, 234);
+  --badge-fg: rgb(35, 92, 82);
+  --badge-border: rgb(148, 196, 186);
+
+  --warn-bg: rgb(166, 116, 34);
+  --warn-fg: rgb(252, 250, 245);
+  --warn-border: rgb(142, 98, 28);
+
+  --danger-bg: rgb(168, 58, 64);
+  --danger-fg: rgb(252, 246, 246);
+  --danger-border: rgb(186, 82, 86);
+  --danger-surface: rgb(248, 232, 233);
+  --danger-text: rgb(138, 42, 48);
+
+  --info-surface: rgb(230, 240, 250);
+  --info-border: rgb(88, 138, 196);
+  --info-pill-bg: rgb(206, 224, 244);
+  --info-text: rgb(38, 76, 122);
+
+  --status-idle-bg: rgb(224, 222, 216);
+  --status-running-surface: rgb(250, 242, 224);
+  --status-running-border: rgb(188, 134, 46);
+  --status-running-pill: rgb(238, 220, 182);
+  --status-running-text: rgb(124, 82, 20);
+
+  --status-retrying-surface: rgb(244, 234, 248);
+  --status-retrying-border: rgb(148, 96, 178);
+  --status-retrying-pill: rgb(228, 208, 238);
+  --status-retrying-text: rgb(96, 52, 124);
+
+  --status-success-surface: rgb(230, 244, 236);
+  --status-success-border: rgb(66, 138, 98);
+  --status-success-pill: rgb(204, 232, 214);
+  --status-success-text: rgb(34, 92, 60);
+
+  --dlq-surface: rgb(246, 236, 236);
+  --dlq-border: rgb(198, 134, 138);
+  --dlq-item-bg: rgb(252, 246, 246);
+  --dlq-meta: rgb(146, 92, 24);
+
+  --approve-bg: rgb(48, 118, 78);
+  --approve-fg: rgb(248, 252, 249);
+}
