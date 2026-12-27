@@ -167,3 +167,45 @@
   stroke: var(--bg-surface);
   stroke-width: 0.125rem;
 }
+
+.canvas-edge-group {
+  cursor: pointer;
+}
+
+.canvas-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 0.9rem;
+}
+
+.canvas-edge-group:hover .canvas-edge {
+  stroke: var(--danger-border);
+  stroke-width: 0.2rem;
+}
+
+.canvas-edge-preview {
+  fill: none;
+  stroke: var(--warn-border);
+  stroke-width: 0.14rem;
+  stroke-dasharray: 0.35rem 0.25rem;
+  pointer-events: none;
+}
+
+.canvas-port-out {
+  cursor: crosshair;
+}
+
+.canvas-port-out:hover {
+  stroke: var(--text-primary);
+}
+
+.canvas-node-delete {
+  cursor: pointer;
+  fill: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.canvas-node-delete:hover {
+  fill: var(--danger-border);
+}

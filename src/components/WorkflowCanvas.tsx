@@ -9,7 +9,7 @@ import {
 } from '../canvas/geometry';
 import type { CanvasNode } from '../canvas/geometry';
 import { screenToWorld, zoomAtPoint } from '../canvas/viewport';
-import type { Viewport } from '../canvas/viewport';
+import type { Point, Viewport } from '../canvas/viewport';
 import type { WorkflowEdge } from '../engine/dag';
 import type { NodeStatus } from '../engine/runner';
 import './WorkflowCanvas.css';
@@ -20,12 +20,16 @@ interface WorkflowCanvasProps {
   statuses: Record<string, NodeStatus>;
   details: Record<string, string>;
   onMoveNode: (nodeId: string, x: number, y: number) => void;
+  onConnectEdge: (from: string, to: string) => void;
+  onDisconnectEdge: (from: string, to: string) => void;
+  onDeleteNode: (nodeId: string) => void;
   onResetLayout: () => void;
 }
 
 type DragState =
   | { type: 'pan'; startX: number; startY: number; originX: number; originY: number }
   | { type: 'node'; id: string; offsetX: number; offsetY: number }
+  | { type: 'connect'; fromId: string }
   | null;
 
 const INITIAL_VIEWPORT: Viewport = { x: 32, y: 24, scale: 1 };
@@ -36,10 +40,14 @@ export function WorkflowCanvas({
   statuses,
   details,
   onMoveNode,
+  onConnectEdge,
+  onDisconnectEdge,
+  onDeleteNode,
   onResetLayout,
 }: WorkflowCanvasProps) {
   const [viewport, setViewport] = useState<Viewport>(INITIAL_VIEWPORT);
   const [isDragging, setIsDragging] = useState(false);
+  const [wirePreview, setWirePreview] = useState<{ fromId: string; to: Point } | null>(null);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState>(null);
@@ -72,14 +80,34 @@ export function WorkflowCanvas({
   }
 
   function handlePointerDown(e: PointerEvent<HTMLDivElement>) {
-    if ((e.target as HTMLElement).closest('.canvas-hud')) return;
+    const targetEl = e.target as Element;
+    if (
+      targetEl.closest('.canvas-hud') ||
+      targetEl.closest('[data-delete-node]') ||
+      targetEl.closest('[data-edge-key]')
+    ) {
+      return;
+    }
 
     const el = shellRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const screenPt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    const worldPt = screenToWorld(screenPt, viewport);
 
-    const nodeGroup = (e.target as Element).closest('[data-node-id]');
+    const outPort = targetEl.closest('[data-port-out]');
+    if (outPort) {
+      const fromId = outPort.getAttribute('data-port-out');
+      if (fromId) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setIsDragging(true);
+        dragRef.current = { type: 'connect', fromId };
+        setWirePreview({ fromId, to: worldPt });
+        return;
+      }
+    }
+
+    const nodeGroup = targetEl.closest('[data-node-id]');
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
 
@@ -87,7 +115,6 @@ export function WorkflowCanvas({
       const id = nodeGroup.getAttribute('data-node-id');
       const node = nodes.find((item) => item.id === id);
       if (node) {
-        const worldPt = screenToWorld(screenPt, viewport);
         dragRef.current = {
           type: 'node',
           id: node.id,
@@ -127,14 +154,45 @@ export function WorkflowCanvas({
       { x: e.clientX - rect.left, y: e.clientY - rect.top },
       viewport,
     );
-    onMoveNode(drag.id, Math.round(worldPt.x - drag.offsetX), Math.round(worldPt.y - drag.offsetY));
+
+    if (drag.type === 'connect') {
+      setWirePreview({ fromId: drag.fromId, to: worldPt });
+      return;
+    }
+
+    onMoveNode(
+      drag.id,
+      Math.round(worldPt.x - drag.offsetX),
+      Math.round(worldPt.y - drag.offsetY),
+    );
   }
 
   function handlePointerUp(e: PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    if (drag?.type === 'connect' && shellRef.current) {
+      const rect = shellRef.current.getBoundingClientRect();
+      const worldPt = screenToWorld(
+        { x: e.clientX - rect.left, y: e.clientY - rect.top },
+        viewport,
+      );
+      const targetNode = nodes.find(
+        (node) =>
+          node.id !== drag.fromId &&
+          worldPt.x >= node.x - 18 &&
+          worldPt.x <= node.x + NODE_WIDTH + 6 &&
+          worldPt.y >= node.y - 8 &&
+          worldPt.y <= node.y + NODE_HEIGHT + 8,
+      );
+      if (targetNode) {
+        onConnectEdge(drag.fromId, targetNode.id);
+      }
+    }
+
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     dragRef.current = null;
+    setWirePreview(null);
     setIsDragging(false);
   }
 
@@ -144,6 +202,7 @@ export function WorkflowCanvas({
   }
 
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  const previewFromNode = wirePreview ? nodeMap.get(wirePreview.fromId) : undefined;
 
   return (
     <section
@@ -164,11 +223,13 @@ export function WorkflowCanvas({
           +
         </button>
         <button type="button" className="btn btn-secondary btn-compact" onClick={handleResetAll}>
-          Reset View
+          Reset Graph
         </button>
       </div>
 
-      <p className="canvas-hint">Drag node to move · Drag canvas to pan · Wheel to zoom</p>
+      <p className="canvas-hint">
+        Drag green port to connect · Click cable to cut · Drag node/canvas · Wheel to zoom
+      </p>
 
       <svg className="canvas-svg">
         <defs>
@@ -191,14 +252,32 @@ export function WorkflowCanvas({
             const toNode = nodeMap.get(edge.to);
             if (!fromNode || !toNode) return null;
             const isBackward = fromNode.x > toNode.x;
+            const pathD = getCubicBezierPath(getOutputPort(fromNode), getInputPort(toNode));
+            const edgeKey = `${edge.from}-${edge.to}-${idx}`;
+
             return (
-              <path
-                key={`${edge.from}-${edge.to}-${idx}`}
-                d={getCubicBezierPath(getOutputPort(fromNode), getInputPort(toNode))}
-                className={`canvas-edge ${isBackward ? 'canvas-edge-cycle' : ''}`}
-              />
+              <g
+                key={edgeKey}
+                data-edge-key={edgeKey}
+                className="canvas-edge-group"
+                onClick={() => onDisconnectEdge(edge.from, edge.to)}
+              >
+                <title>Click to disconnect {edge.from} -&gt; {edge.to}</title>
+                <path
+                  d={pathD}
+                  className={`canvas-edge ${isBackward ? 'canvas-edge-cycle' : ''}`}
+                />
+                <path d={pathD} className="canvas-edge-hit" />
+              </g>
             );
           })}
+
+          {wirePreview && previewFromNode && (
+            <path
+              d={getCubicBezierPath(getOutputPort(previewFromNode), wirePreview.to)}
+              className="canvas-edge-preview"
+            />
+          )}
 
           {nodes.map((node) => {
             const status = statuses[node.id] ?? 'idle';
@@ -219,11 +298,28 @@ export function WorkflowCanvas({
                   rx="10"
                   className="canvas-node-rect"
                 />
-                <circle cx="0" cy={NODE_HEIGHT / 2} r="5" className="canvas-port-in" />
-                <circle cx={NODE_WIDTH} cy={NODE_HEIGHT / 2} r="5" className="canvas-port-out" />
+                <circle cx="0" cy={NODE_HEIGHT / 2} r="5.5" className="canvas-port-in" />
+                <circle
+                  cx={NODE_WIDTH}
+                  cy={NODE_HEIGHT / 2}
+                  r="6.5"
+                  data-port-out={node.id}
+                  className="canvas-port-out"
+                >
+                  <title>Drag from output port to connect</title>
+                </circle>
 
                 <text x="14" y="22" className="canvas-node-id">
                   {node.id}
+                </text>
+                <text
+                  x={NODE_WIDTH - 18}
+                  y="22"
+                  data-delete-node={node.id}
+                  className="canvas-node-delete"
+                  onClick={() => onDeleteNode(node.id)}
+                >
+                  ×
                 </text>
                 <text x="14" y="44" className="canvas-node-title">
                   {node.label}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasNode } from './canvas/geometry';
+import { connectEdge, disconnectEdge, removeNodeAndEdges } from './canvas/graphOps';
 import { WorkflowCanvas } from './components/WorkflowCanvas';
 import { AiSummaryOutputSchema } from './engine/contracts';
 import type { AiSummaryOutput } from './engine/contracts';
@@ -24,12 +25,14 @@ const INITIAL_NODES: CanvasNode[] = [
   { id: 'save', label: 'Save Report', x: 580, y: 145 },
 ];
 
-const VALID_EDGES: WorkflowEdge[] = [
+const INITIAL_EDGES: WorkflowEdge[] = [
   { from: 'email', to: 'ai' },
   { from: 'email', to: 'spam' },
   { from: 'ai', to: 'save' },
   { from: 'spam', to: 'save' },
 ];
+
+const NODE_PRESETS = ['Slack Notify', 'Webhook Out', 'HTTP Fetch', 'Audit Log', 'DB Write'];
 
 const NODE_DELAY_MS: Record<string, number> = {
   email: 350,
@@ -58,10 +61,10 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 
 export default function App() {
   const [nodes, setNodes] = useState<CanvasNode[]>(INITIAL_NODES);
+  const [edges, setEdges] = useState<WorkflowEdge[]>(INITIAL_EDGES);
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [details, setDetails] = useState<Record<string, string>>({});
   const [isRunning, setIsRunning] = useState(false);
-  const [hasCycleBug, setHasCycleBug] = useState(false);
   const [aiMode, setAiMode] = useState<AiMode>('approval');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deadLetters, setDeadLetters] = useState<DeadLetterEntry[]>([]);
@@ -70,14 +73,13 @@ export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   const completedKeysRef = useRef<Set<string>>(new Set());
+  const nextStepRef = useRef(1);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
-  const activeEdges: WorkflowEdge[] = hasCycleBug
-    ? [...VALID_EDGES, { from: 'save', to: 'email' }]
-    : VALID_EDGES;
+  const hasCycleEdge = edges.some((edge) => edge.from === 'save' && edge.to === 'email');
 
   function handleMoveNode(nodeId: string, x: number, y: number) {
     setNodes((prev) =>
@@ -85,8 +87,48 @@ export default function App() {
     );
   }
 
+  function handleConnectEdge(from: string, to: string) {
+    setEdges((prev) => connectEdge(prev, from, to));
+  }
+
+  function handleDisconnectEdge(from: string, to: string) {
+    setEdges((prev) => disconnectEdge(prev, from, to));
+  }
+
+  function handleDeleteNode(nodeId: string) {
+    const result = removeNodeAndEdges(nodes, edges, nodeId);
+    setNodes(result.nodes);
+    setEdges(result.edges);
+  }
+
+  function handleAddNode() {
+    const num = nextStepRef.current;
+    nextStepRef.current += 1;
+    const label = NODE_PRESETS[(num - 1) % NODE_PRESETS.length];
+    const newNode: CanvasNode = {
+      id: `step-${num}`,
+      label,
+      x: 580 + ((num - 1) % 3) * 40,
+      y: 265 + ((num - 1) % 3) * 32,
+    };
+    setNodes((prev) => [...prev, newNode]);
+  }
+
+  function handleToggleCycleBug() {
+    setEdges((prev) =>
+      hasCycleEdge
+        ? disconnectEdge(prev, 'save', 'email')
+        : connectEdge(prev, 'save', 'email'),
+    );
+  }
+
   function handleResetLayout() {
+    nextStepRef.current = 1;
     setNodes(INITIAL_NODES);
+    setEdges(INITIAL_EDGES);
+    setStatuses({});
+    setDetails({});
+    setErrorMessage(null);
   }
 
   function handleDecision(approved: boolean) {
@@ -117,7 +159,7 @@ export default function App() {
     try {
       await runWorkflow({
         nodes,
-        edges: activeEdges,
+        edges,
         runId,
         completedKeys: completedKeysRef.current,
         outputSchemas: { ai: AiSummaryOutputSchema },
@@ -194,7 +236,7 @@ export default function App() {
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.5 · Infinite Node Canvas</span>
+          <span className="badge">FlowForge v0.6 · Interactive Graph Editor</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -204,13 +246,17 @@ export default function App() {
         </div>
         <h1>Visual Workflow Studio</h1>
         <p className="subtitle">
-          Pan &amp; Zoom-to-Cursor Canvas + Cubic Bezier Edges wired directly to your Sprint 1 DAG Engine.
+          Add nodes, wire ports with Bezier cables, cut edges, and run your custom DAG live.
         </p>
       </header>
 
       <section className="controls">
         <button className="btn btn-primary" onClick={() => executeRun(false)} disabled={isRunning}>
           {isRunning ? 'Running...' : 'Run New Workflow'}
+        </button>
+
+        <button className="btn btn-secondary" onClick={handleAddNode} disabled={isRunning}>
+          + Add Node
         </button>
 
         {activeRunId && (
@@ -238,11 +284,11 @@ export default function App() {
         </button>
 
         <button
-          className={`btn ${hasCycleBug ? 'btn-danger-active' : 'btn-secondary'}`}
-          onClick={() => setHasCycleBug((prev) => !prev)}
+          className={`btn ${hasCycleEdge ? 'btn-danger-active' : 'btn-secondary'}`}
+          onClick={handleToggleCycleBug}
           disabled={isRunning}
         >
-          {hasCycleBug ? 'Cycle Bug: ON' : 'Inject Cycle Bug'}
+          {hasCycleEdge ? 'Cycle Bug: ON' : 'Inject Cycle Bug'}
         </button>
       </section>
 
@@ -271,10 +317,13 @@ export default function App() {
 
       <WorkflowCanvas
         nodes={nodes}
-        edges={activeEdges}
+        edges={edges}
         statuses={statuses}
         details={details}
         onMoveNode={handleMoveNode}
+        onConnectEdge={handleConnectEdge}
+        onDisconnectEdge={handleDisconnectEdge}
+        onDeleteNode={handleDeleteNode}
         onResetLayout={handleResetLayout}
       />
 
