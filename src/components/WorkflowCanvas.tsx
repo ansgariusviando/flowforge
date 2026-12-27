@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
+import { filterVisibleGraph, getVisibleWorldRect } from '../canvas/culling';
 import {
   getCubicBezierPath,
   getInputPort,
@@ -54,11 +55,47 @@ export function WorkflowCanvas({
   onResetLayout,
 }: WorkflowCanvasProps) {
   const [viewport, setViewport] = useState<Viewport>(INITIAL_VIEWPORT);
+  const [canvasSize, setCanvasSize] = useState({ width: 900, height: 432 });
+  const [cullingEnabled, setCullingEnabled] = useState(true);
+  const [fps, setFps] = useState(60);
   const [isDragging, setIsDragging] = useState(false);
   const [wirePreview, setWirePreview] = useState<{ fromId: string; to: Point } | null>(null);
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState>(null);
+
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el) return;
+
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect;
+      if (box && box.width > 0 && box.height > 0) {
+        setCanvasSize({ width: box.width, height: box.height });
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let frames = 0;
+    let lastTime = performance.now();
+    let rafId = 0;
+
+    function tick(now: number) {
+      frames += 1;
+      if (now - lastTime >= 500) {
+        setFps(Math.round((frames * 1000) / (now - lastTime)));
+        frames = 0;
+        lastTime = now;
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, []);
 
   useEffect(() => {
     const el = shellRef.current;
@@ -91,6 +128,7 @@ export function WorkflowCanvas({
     const targetEl = e.target as Element;
     if (
       targetEl.closest('.canvas-hud') ||
+      targetEl.closest('.canvas-perf-hud') ||
       targetEl.closest('[data-delete-node]') ||
       targetEl.closest('[data-edge-key]')
     ) {
@@ -219,6 +257,14 @@ export function WorkflowCanvas({
   }
 
   const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  const { visibleNodes, visibleEdges } = cullingEnabled
+    ? filterVisibleGraph(
+        nodes,
+        edges,
+        getVisibleWorldRect(viewport, canvasSize.width, canvasSize.height),
+      )
+    : { visibleNodes: nodes, visibleEdges: edges };
+
   const previewFromNode = wirePreview ? nodeMap.get(wirePreview.fromId) : undefined;
 
   return (
@@ -231,6 +277,20 @@ export function WorkflowCanvas({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
     >
+      <div className="canvas-perf-hud">
+        <span className={fps >= 50 ? 'canvas-fps-good' : 'canvas-fps-low'}>{fps} FPS</span>
+        <span>
+          Rendered: {visibleNodes.length}/{nodes.length}
+        </span>
+        <button
+          type="button"
+          className="btn btn-secondary btn-compact"
+          onClick={() => setCullingEnabled((prev) => !prev)}
+        >
+          Culling: {cullingEnabled ? 'ON' : 'OFF'}
+        </button>
+      </div>
+
       <div className="canvas-hud">
         <button type="button" className="btn btn-secondary btn-compact" onClick={() => zoomCenter(0.88)}>
           -
@@ -264,7 +324,7 @@ export function WorkflowCanvas({
         <rect width="100%" height="100%" fill="url(#flowforge-grid)" />
 
         <g transform={`translate(${viewport.x}, ${viewport.y}) scale(${viewport.scale})`}>
-          {edges.map((edge, idx) => {
+          {visibleEdges.map((edge, idx) => {
             const fromNode = nodeMap.get(edge.from);
             const toNode = nodeMap.get(edge.to);
             if (!fromNode || !toNode) return null;
@@ -296,7 +356,7 @@ export function WorkflowCanvas({
             />
           )}
 
-          {nodes.map((node) => {
+          {visibleNodes.map((node) => {
             const status = statuses[node.id] ?? 'idle';
             const rawDetail = details[node.id] ?? '';
             const shortDetail =

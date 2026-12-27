@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasNode } from './canvas/geometry';
+import { generateStressGraph } from './canvas/stressGraph';
 import { connectEdge, disconnectEdge, removeNodeAndEdges } from './canvas/graphOps';
 import {
   canRedo,
@@ -243,6 +244,14 @@ export default function App() {
     setErrorMessage(null);
   }
 
+  function handleStressTest() {
+  setSelectedNodeId(null);
+  setStatuses({});
+  setDetails({});
+  setErrorMessage(null);
+  commitGraph(() => generateStressGraph(20, 25));
+}
+
   function handleDecision(approved: boolean) {
     if (!pendingApproval) return;
     pendingApproval.resolve(approved);
@@ -365,6 +374,11 @@ export default function App() {
       <section className="controls">
         <button className="btn btn-primary" onClick={() => executeRun(false)} disabled={isRunning}>
           {isRunning ? 'Running...' : 'Run New Workflow'}
+        </button>
+
+        <button className='btn btn-secondary' onClick={handleStressTest} disabled=
+        {isRunning}>
+           Stress Test: 500 Nodes
         </button>
 
         <button className="btn btn-secondary" onClick={handleAddNode} disabled={isRunning}>
