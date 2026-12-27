@@ -209,3 +209,13 @@
 .canvas-node-delete:hover {
   fill: var(--danger-border);
 }
+
+.canvas-node:focus {
+  outline: none;
+}
+
+.canvas-node.is-selected .canvas-node-rect,
+.canvas-node:focus .canvas-noderect {
+  stroke: var(--info-border);
+  stroke-width: 0.2rem;
+}

@@ -19,7 +19,11 @@ interface WorkflowCanvasProps {
   edges: WorkflowEdge[];
   statuses: Record<string, NodeStatus>;
   details: Record<string, string>;
+  selectedNodeId: string | null;
+  onSelectNode: (nodeId: string | null) => void;
+  onNodeDragStart: () => void;
   onMoveNode: (nodeId: string, x: number, y: number) => void;
+  onNodeDragEnd: (moved: boolean) => void;
   onConnectEdge: (from: string, to: string) => void;
   onDisconnectEdge: (from: string, to: string) => void;
   onDeleteNode: (nodeId: string) => void;
@@ -28,7 +32,7 @@ interface WorkflowCanvasProps {
 
 type DragState =
   | { type: 'pan'; startX: number; startY: number; originX: number; originY: number }
-  | { type: 'node'; id: string; offsetX: number; offsetY: number }
+  | { type: 'node'; id: string; offsetX: number; offsetY: number; moved: boolean }
   | { type: 'connect'; fromId: string }
   | null;
 
@@ -39,7 +43,11 @@ export function WorkflowCanvas({
   edges,
   statuses,
   details,
+  selectedNodeId,
+  onSelectNode,
+  onNodeDragStart,
   onMoveNode,
+  onNodeDragEnd,
   onConnectEdge,
   onDisconnectEdge,
   onDeleteNode,
@@ -115,16 +123,20 @@ export function WorkflowCanvas({
       const id = nodeGroup.getAttribute('data-node-id');
       const node = nodes.find((item) => item.id === id);
       if (node) {
+        onSelectNode(node.id);
+        onNodeDragStart();
         dragRef.current = {
           type: 'node',
           id: node.id,
           offsetX: worldPt.x - node.x,
           offsetY: worldPt.y - node.y,
+          moved: false,
         };
         return;
       }
     }
 
+    onSelectNode(null);
     dragRef.current = {
       type: 'pan',
       startX: e.clientX,
@@ -160,6 +172,7 @@ export function WorkflowCanvas({
       return;
     }
 
+    drag.moved = true;
     onMoveNode(
       drag.id,
       Math.round(worldPt.x - drag.offsetX),
@@ -169,6 +182,10 @@ export function WorkflowCanvas({
 
   function handlePointerUp(e: PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
+    if (drag?.type === 'node') {
+      onNodeDragEnd(drag.moved);
+    }
+
     if (drag?.type === 'connect' && shellRef.current) {
       const rect = shellRef.current.getBoundingClientRect();
       const worldPt = screenToWorld(
@@ -228,7 +245,7 @@ export function WorkflowCanvas({
       </div>
 
       <p className="canvas-hint">
-        Drag green port to connect · Click cable to cut · Drag node/canvas · Wheel to zoom
+        Drag green port to connect · Click cable to cut · Ctrl+Z Undo · Tab + Arrows/Del
       </p>
 
       <svg className="canvas-svg">
@@ -284,13 +301,19 @@ export function WorkflowCanvas({
             const rawDetail = details[node.id] ?? '';
             const shortDetail =
               rawDetail.length > 26 ? `${rawDetail.slice(0, 25)}…` : rawDetail;
+            const isSelected = selectedNodeId === node.id;
 
             return (
               <g
                 key={node.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${node.label}, status ${status}`}
+                aria-pressed={isSelected}
                 data-node-id={node.id}
-                className={`canvas-node status-${status}`}
+                className={`canvas-node status-${status} ${isSelected ? 'is-selected' : ''}`}
                 transform={`translate(${node.x}, ${node.y})`}
+                onFocus={() => onSelectNode(node.id)}
               >
                 <rect
                   width={NODE_WIDTH}
