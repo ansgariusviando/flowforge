@@ -19,6 +19,9 @@ import type { WorkflowEdge } from './engine/dag';
 import { runWorkflow } from './engine/runner';
 import type { DeadLetterEntry, NodeStatus } from './engine/runner';
 import './App.css';
+import { TraceInspector } from './components/TraceInspector';
+import type { NodeTrace } from './engine/trace';
+
 
 type AiMode = 'approval' | 'hallucinate' | 'healthy' | 'flaky' | 'crash';
 
@@ -98,6 +101,7 @@ export default function App() {
   const completedKeysRef = useRef<Set<string>>(new Set());
   const nextStepRef = useRef(1);
   const dragStartGraphRef = useRef<GraphSnapshot | null>(null);
+  const [traces, setTraces] = useState<Record<string,NodeTrace>>({});
 
   const { nodes, edges } = history.present;
 
@@ -242,6 +246,7 @@ export default function App() {
     setStatuses({});
     setDetails({});
     setErrorMessage(null);
+    setTraces({});
   }
 
   function handleStressTest() {
@@ -311,7 +316,10 @@ export default function App() {
         onDeadLetter: (entry) => {
           setDeadLetters((prev) => [entry, ...prev].slice(0, 5));
         },
-        executeNode: async (node) => {
+        onTraceUpdate: (trace) => {
+        setTraces((prev) => ({ ...prev, [trace.nodeId]: trace }));
+        },
+        executeNode: async (node, outputs) => {
           await wait(NODE_DELAY_MS[node.id] ?? 450);
           if (node.id === 'ai') {
             aiAttempts++;
@@ -341,7 +349,24 @@ export default function App() {
               requiresApproval: false,
             };
           }
-          return { ok: true };
+          if (node.id === 'email') {
+            return {
+              from: 'vip@acme.io',
+              subject: 'Invoice #402 refund request',
+              amountUsd: 500,
+            };
+          }
+          if (node.id === 'spam') {
+            return { isSpam: false, confidence: 0.98 };
+          }
+          if (node.id === 'save') {
+            return {
+              saved: true,
+              reportId: `rpt-${runId.slice(-4)}`,
+              audited: Boolean(outputs.ai),
+            };
+          }
+          return { processedBy: node.label, ok:true};
         },
       });
     } catch (err) {
@@ -357,7 +382,7 @@ export default function App() {
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.7 · Undo/Redo + Keyboard A11y</span>
+          <span className="badge">FlowForge v0.9 · Live Execution Trace Inspector</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -459,6 +484,7 @@ export default function App() {
         </div>
       )}
 
+      <div className='studio-workspace'>
       <WorkflowCanvas
         nodes={nodes}
         edges={edges}
@@ -474,6 +500,14 @@ export default function App() {
         onDeleteNode={handleDeleteNode}
         onResetLayout={handleResetLayout}
       />
+      <TraceInspector
+        runId={activeRunId}
+        nodes={nodes}
+        traces={traces}
+        selectedNodeId={selectedNodeId}
+        onSelectNode={setSelectedNodeId}
+        />
+      </div>
 
       {deadLetters.length > 0 && (
         <section className="dlq-panel" aria-label="Dead-letter trace">

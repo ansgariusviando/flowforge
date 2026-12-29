@@ -215,7 +215,7 @@
 }
 
 .canvas-node.is-selected .canvas-node-rect,
-.canvas-node:focus .canvas-noderect {
+.canvas-node:focus .canvas-node-rect {
   stroke: var(--info-border);
   stroke-width: 0.2rem;
 }
@@ -245,4 +245,16 @@
 .canvas-fps-low {
   color: var(--danger-text);
   font-weight: 700;
+}
+
+.canvas-edge-upstream {
+  stroke: var(--info-border);
+  stroke-width: 0.22rem;
+  opacity: 1;
+}
+
+.canvas-node-metric {
+  font-size: 0.68rem;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  fill: var(--text-secondary);
 }

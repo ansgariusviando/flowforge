@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { runWorkflow } from './runner';
 import type { NodeStatus } from './runner';
 import { AiSummaryOutputSchema } from './contracts';
+import type { NodeTrace } from './trace';
 
 describe('Workflow Runner', () => {
   it('executes parallel branches in the same wave before running downstream nodes', async () => {
@@ -207,5 +208,71 @@ describe('Workflow Runner', () => {
     ).rejects.toThrow(/Rejected by human reviewer/);
 
     expect(executed).toEqual(['ai']);
+  });
+
+      it('emits live NodeTrace snapshots with scoped inputs, attempts, and durationMs', async () => {
+    const nodes = [
+      { id: 'email', label: 'Email In' },
+      { id: 'ai', label: 'AI Summary' },
+      { id: 'save', label: 'Save Report' },
+    ];
+    const edges = [
+      { from: 'email', to: 'ai' },
+      { from: 'ai', to: 'save' },
+    ];
+
+    const latestTraces: Record<string, NodeTrace> = {};
+    let aiTries = 0;
+
+    await runWorkflow({
+      nodes,
+      edges,
+      runId: 'run-55',
+      retryPolicy: { maxRetries: 2, baseDelayMs: 5, timeoutMs: 200, jitterMs: 0 },
+      onTraceUpdate: (trace) => {
+        latestTraces[trace.nodeId] = trace;
+      },
+      executeNode: async (node) => {
+        if (node.id === 'email') return { subject: 'VIP' };
+        if (node.id === 'ai') {
+          aiTries += 1;
+          if (aiTries === 1) throw new Error('Transient 503');
+          return { riskScore: 15 };
+        }
+        return { saved: true };
+      },
+    });
+
+    expect(latestTraces.ai.waveIndex).toBe(1);
+    expect(latestTraces.ai.attempts).toBe(2);
+    expect(latestTraces.ai.input).toEqual({ email: { subject: 'VIP' } });
+    expect(latestTraces.ai.output).toEqual({ riskScore: 15 });
+    expect(latestTraces.ai.durationMs).toBeGreaterThanOrEqual(0);
+    expect(latestTraces.ai.events.map((e) => e.status)).toEqual(['running', 'retrying', 'success']);
+
+    expect(latestTraces.save.waveIndex).toBe(2);
+    expect(latestTraces.save.input).toEqual({ ai: { riskScore: 15 } });
+  });
+
+  it('marks idempotent resumed nodes as cached with 0 attempts and 0ms duration', async () => {
+    const nodes = [{ id: 'email', label: 'Email In' }];
+    const completedKeys = new Set(['run-7:email']);
+    let captured: NodeTrace | undefined;
+
+    await runWorkflow({
+      nodes,
+      edges: [],
+      runId: 'run-7',
+      completedKeys,
+      onTraceUpdate: (trace) => {
+        captured = trace;
+      },
+      executeNode: async () => ({ fresh: true }),
+    });
+
+    expect(captured?.cached).toBe(true);
+    expect(captured?.attempts).toBe(0);
+    expect(captured?.durationMs).toBe(0);
+    expect(captured?.status).toBe('success');
   });
 });

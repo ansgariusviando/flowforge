@@ -13,6 +13,7 @@ import { screenToWorld, zoomAtPoint } from '../canvas/viewport';
 import type { Point, Viewport } from '../canvas/viewport';
 import type { WorkflowEdge } from '../engine/dag';
 import type { NodeStatus } from '../engine/runner';
+import type { NodeTrace } from '../engine/trace';
 import './WorkflowCanvas.css';
 
 interface WorkflowCanvasProps {
@@ -29,6 +30,7 @@ interface WorkflowCanvasProps {
   onDisconnectEdge: (from: string, to: string) => void;
   onDeleteNode: (nodeId: string) => void;
   onResetLayout: () => void;
+  traces?: Record<string, NodeTrace>;
 }
 
 type DragState =
@@ -53,6 +55,7 @@ export function WorkflowCanvas({
   onDisconnectEdge,
   onDeleteNode,
   onResetLayout,
+  traces = {},
 }: WorkflowCanvasProps) {
   const [viewport, setViewport] = useState<Viewport>(INITIAL_VIEWPORT);
   const [canvasSize, setCanvasSize] = useState({ width: 900, height: 432 });
@@ -63,6 +66,7 @@ export function WorkflowCanvas({
 
   const shellRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<DragState>(null);
+
 
   useEffect(() => {
     const el = shellRef.current;
@@ -329,6 +333,7 @@ export function WorkflowCanvas({
             const toNode = nodeMap.get(edge.to);
             if (!fromNode || !toNode) return null;
             const isBackward = fromNode.x > toNode.x;
+            const isUpstream = selectedNodeId !== null && edge.to === selectedNodeId;
             const pathD = getCubicBezierPath(getOutputPort(fromNode), getInputPort(toNode));
             const edgeKey = `${edge.from}-${edge.to}-${idx}`;
 
@@ -344,7 +349,7 @@ export function WorkflowCanvas({
                   d={pathD}
                   className={`canvas-edge ${isBackward ? 'canvas-edge-cycle' : ''}`}
                 />
-                <path d={pathD} className="canvas-edge-hit" />
+                <path d={pathD} className={`canvas-edge ${isBackward ? 'cavas-edge-cycle' : ''} ${isUpstream ? 'canvas-edge-upstream' : ''}`} />
               </g>
             );
           })}
@@ -362,6 +367,14 @@ export function WorkflowCanvas({
             const shortDetail =
               rawDetail.length > 26 ? `${rawDetail.slice(0, 25)}…` : rawDetail;
             const isSelected = selectedNodeId === node.id;
+            const trace = traces[node.id];
+            const metricLabel = trace?.cached
+            ? 'cached'
+            : trace?.durationMs !== undefined
+            ? trace.attempts > 1
+            ? `${trace.durationMs}ms · ${trace.attempts}x`
+            : `${trace.durationMs}ms`
+            : '';
 
             return (
               <g
@@ -410,6 +423,12 @@ export function WorkflowCanvas({
                 <text x="14" y="64" className="canvas-node-status">
                   {status}
                 </text>
+                {metricLabel && (
+                  <text x={NODE_WIDTH - 14} y='64' textAnchor='end'
+                  className='canvas-node-metric'>
+                {metricLabel}
+                  </text>
+                )}
                 {shortDetail && (
                   <text x="14" y="79" className="canvas-node-detail">
                     {shortDetail}
