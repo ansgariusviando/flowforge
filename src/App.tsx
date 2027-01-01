@@ -413,7 +413,7 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.11 · Live Execution Trace Inspector</span>
+          <span className="badge">FlowForge v0.12 · Live Execution Trace Inspector</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -529,14 +529,6 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
         onDeleteNode={handleDeleteNode}
         onResetLayout={handleResetLayout}
       />
-      <TraceInspector
-        runId={activeRunId}
-        nodes={nodes}
-        traces={traces}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={setSelectedNodeId}
-        />
-      </div>
 
        <section className="sidebar-panel" aria-label="Node configuration and trace panel">
           <div className="sidebar-tabs" role="tablist">
@@ -579,6 +571,7 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
             />
           )}
         </section>
+        </div>
 
       {deadLetters.length > 0 && (
         <section className="dlq-panel" aria-label="Dead-letter trace">
