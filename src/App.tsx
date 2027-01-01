@@ -25,6 +25,11 @@ import { NodeConfigPanel } from './components/NodeConfigPanel';
 import { createDefaultNodeConfig, evaluateNodeConfig } from './engine/nodeConfig';
 import type { NodeConfig } from './engine/nodeConfig';
 import { getUpstreamInput } from './engine/trace';
+import { WorkflowPersistenceBar } from './components/WorkflowPersistenceBar';
+import { DEFAULT_PRESET } from './engine/presets';
+import type { WorkflowPreset } from './engine/presets';
+import type { WorkflowDocument } from './engine/workflowStore';
+import { loadWorkflowDraft, saveWorkflowDraft } from './storage/indexedDb';
 
 
 interface GraphSnapshot {
@@ -39,51 +44,9 @@ interface PendingApproval {
   resolve: (approved: boolean) => void;
 }
 
-const INITIAL_NODES: CanvasNode[] = [
-  {
-    id: 'email',
-    label: 'Email In',
-    x: 24,
-    y: 145,
-    config: {
-      kind: 'webhook_trigger',
-      path: '/hooks/refund',
-      samplePayload: '{"from":"vip@acme.io","subject":"Invoice #402","amountUsd":500}',
-    },
-  },
-  {
-    id: 'ai',
-    label: 'AI Summary',
-    x: 300,
-    y: 55,
-    config: createDefaultNodeConfig('ai_extract'),
-  },
-  {
-    id: 'spam',
-    label: 'Spam Check',
-    x: 300,
-    y: 235,
-    config: { kind: 'transform', outputKey: 'spamCheck', template: 'Clean (score 0.04)' },
-  },
-  {
-    id: 'save',
-    label: 'Save Report',
-    x: 580,
-    y: 145,
-    config: createDefaultNodeConfig('http_request'),
-  },
-];
-
-const INITIAL_EDGES: WorkflowEdge[] = [
-  { from: 'email', to: 'ai' },
-  { from: 'email', to: 'spam' },
-  { from: 'ai', to: 'save' },
-  { from: 'spam', to: 'save' },
-];
-
 const INITIAL_GRAPH: GraphSnapshot = {
-  nodes: INITIAL_NODES,
-  edges: INITIAL_EDGES,
+  nodes: DEFAULT_PRESET.nodes,
+  edges: DEFAULT_PRESET.edges,
 };
 
 const NODE_PRESETS = ['Slack Notify', 'Webhook Out', 'HTTP Fetch', 'Audit Log', 'DB Write'];
@@ -112,6 +75,46 @@ export default function App() {
   const [sidebarTab, setSidebarTab] = useState<'config' | 'trace'> ('config');
 
   const { nodes, edges } = history.present;
+
+  const [workflowName, setWorkflowName] = useState(DEFAULT_PRESET.name);
+  const [saveStatus, setSaveStatus] = useState('Local draft ready');
+  const hydratedRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadWorkflowDraft()
+      .then((draft) => {
+        if (cancelled) return;
+        if (draft) {
+          setWorkflowName(draft.name);
+          setHistory(createHistory({ nodes: draft.nodes, edges: draft.edges }));
+          setSaveStatus('Restored from IndexedDB');
+        }
+        hydratedRef.current = true;
+      })
+      .catch(() => {
+        hydratedRef.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const timer = window.setTimeout(() => {
+      void saveWorkflowDraft({
+        version: 1,
+        name: workflowName,
+        nodes,
+        edges,
+        savedAt: new Date().toISOString(),
+      })
+        .then(() => setSaveStatus('Saved to IndexedDB'))
+        .catch(() => setSaveStatus('Save failed'));
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [workflowName, nodes, edges]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -272,7 +275,29 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
     setErrorMessage(null);
     setTraces({});
   }
+  function handleSelectPreset(preset: WorkflowPreset) {
+    nextStepRef.current = 1;
+    setWorkflowName(preset.name);
+    setSelectedNodeId(null);
+    setStatuses({});
+    setDetails({});
+    setTraces({});
+    setErrorMessage(null);
+    commitGraph(() => ({ nodes: preset.nodes, edges: preset.edges}));
+  }
 
+  function handleImportWorkflow(doc: WorkflowDocument) {
+    nextStepRef.current = 1;
+    setWorkflowName(doc.name);
+    setSelectedNodeId(null);
+    setStatuses({});
+    setDetails({});
+    setTraces({});
+    setErrorMessage(null);
+    commitGraph(() => ({ nodes: doc.nodes, edges: doc.edges}));
+    setSaveStatus('imported JSON');
+  } 
+  
   function handleStressTest() {
   setSelectedNodeId(null);
   setStatuses({});
@@ -388,7 +413,7 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.10 · Live Execution Trace Inspector</span>
+          <span className="badge">FlowForge v0.11 · Live Execution Trace Inspector</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -401,6 +426,17 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
           Figma-grade Undo/Redo (Ctrl+Z / Ctrl+Shift+Z), keyboard navigation, and live DAG execution.
         </p>
       </header>
+
+      <WorkflowPersistenceBar
+        workflowName={workflowName}
+        nodes={nodes}
+        edges={edges}
+        saveStatus={saveStatus}
+        disabled={isRunning}
+        onSelectPreset={handleSelectPreset}
+        onImportWorkflow={handleImportWorkflow}
+        onImportError={(msg) => setErrorMessage(msg)}
+      />
 
       <section className="controls">
         <button className="btn btn-primary" onClick={() => executeRun(false)} disabled={isRunning}>
