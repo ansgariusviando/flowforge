@@ -1,9 +1,11 @@
 import type { WorkflowNode } from "../engine/dag";
 import type { Point } from './viewport'
+import type { NodeConfig } from "../engine/nodeConfig";
 
 export interface CanvasNode extends WorkflowNode { 
     x: number;
     y: number;
+    config?: NodeConfig;
 }
 
 export const NODE_WIDTH = 192;

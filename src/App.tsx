@@ -21,9 +21,11 @@ import type { DeadLetterEntry, NodeStatus } from './engine/runner';
 import './App.css';
 import { TraceInspector } from './components/TraceInspector';
 import type { NodeTrace } from './engine/trace';
+import { NodeConfigPanel } from './components/NodeConfigPanel';
+import { createDefaultNodeConfig, evaluateNodeConfig } from './engine/nodeConfig';
+import type { NodeConfig } from './engine/nodeConfig';
+import { getUpstreamInput } from './engine/trace';
 
-
-type AiMode = 'approval' | 'hallucinate' | 'healthy' | 'flaky' | 'crash';
 
 interface GraphSnapshot {
   nodes: CanvasNode[];
@@ -38,10 +40,38 @@ interface PendingApproval {
 }
 
 const INITIAL_NODES: CanvasNode[] = [
-  { id: 'email', label: 'Email In', x: 24, y: 145 },
-  { id: 'ai', label: 'AI Summary', x: 300, y: 55 },
-  { id: 'spam', label: 'Spam Check', x: 300, y: 235 },
-  { id: 'save', label: 'Save Report', x: 580, y: 145 },
+  {
+    id: 'email',
+    label: 'Email In',
+    x: 24,
+    y: 145,
+    config: {
+      kind: 'webhook_trigger',
+      path: '/hooks/refund',
+      samplePayload: '{"from":"vip@acme.io","subject":"Invoice #402","amountUsd":500}',
+    },
+  },
+  {
+    id: 'ai',
+    label: 'AI Summary',
+    x: 300,
+    y: 55,
+    config: createDefaultNodeConfig('ai_extract'),
+  },
+  {
+    id: 'spam',
+    label: 'Spam Check',
+    x: 300,
+    y: 235,
+    config: { kind: 'transform', outputKey: 'spamCheck', template: 'Clean (score 0.04)' },
+  },
+  {
+    id: 'save',
+    label: 'Save Report',
+    x: 580,
+    y: 145,
+    config: createDefaultNodeConfig('http_request'),
+  },
 ];
 
 const INITIAL_EDGES: WorkflowEdge[] = [
@@ -58,29 +88,6 @@ const INITIAL_GRAPH: GraphSnapshot = {
 
 const NODE_PRESETS = ['Slack Notify', 'Webhook Out', 'HTTP Fetch', 'Audit Log', 'DB Write'];
 
-const NODE_DELAY_MS: Record<string, number> = {
-  email: 350,
-  ai: 600,
-  spam: 400,
-  save: 400,
-};
-
-const NEXT_AI_MODE: Record<AiMode, AiMode> = {
-  approval: 'hallucinate',
-  hallucinate: 'flaky',
-  flaky: 'crash',
-  crash: 'healthy',
-  healthy: 'approval',
-};
-
-const AI_MODE_LABEL: Record<AiMode, string> = {
-  approval: 'AI Mode: High-Risk $500 (Human Approval)',
-  hallucinate: 'AI Mode: Hallucination (Zod Reject)',
-  flaky: 'AI Mode: Flaky (2x Hiccup -> Auto-Retry)',
-  crash: 'AI Mode: Hard Crash (Dead-Letter)',
-  healthy: 'AI Mode: Healthy (Auto-Pass)',
-};
-
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export default function App() {
@@ -91,7 +98,6 @@ export default function App() {
   const [statuses, setStatuses] = useState<Record<string, NodeStatus>>({});
   const [details, setDetails] = useState<Record<string, string>>({});
   const [isRunning, setIsRunning] = useState(false);
-  const [aiMode, setAiMode] = useState<AiMode>('approval');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deadLetters, setDeadLetters] = useState<DeadLetterEntry[]>([]);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
@@ -103,6 +109,8 @@ export default function App() {
   const dragStartGraphRef = useRef<GraphSnapshot | null>(null);
   const [traces, setTraces] = useState<Record<string,NodeTrace>>({});
 
+  const [sidebarTab, setSidebarTab] = useState<'config' | 'trace'> ('config');
+
   const { nodes, edges } = history.present;
 
   useEffect(() => {
@@ -113,7 +121,7 @@ export default function App() {
     function handleKeyDown(e: KeyboardEvent) {
       if (isRunning) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
 
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === 'z') {
@@ -225,10 +233,26 @@ export default function App() {
       label,
       x: 580 + ((num - 1) % 3) * 40,
       y: 265 + ((num - 1) % 3) * 32,
+      config: createDefaultNodeConfig('condition'),
     };
     commitGraph((cur) => ({ ...cur, nodes: [...cur.nodes, newNode] }));
     setSelectedNodeId(newNode.id);
+    setSidebarTab('config');
   }
+
+  function handleUpdateLabel(nodeId: string, label: string) {
+  commitGraph((cur) => ({
+    ...cur,
+    nodes: cur.nodes.map((node) => (node.id === nodeId ? { ...node, label } : node)),
+  }));
+}
+
+function handleUpdateConfig(nodeId: string, config: NodeConfig) {
+  commitGraph((cur) => ({
+    ...cur,
+    nodes: cur.nodes.map((node) => (node.id === nodeId ? { ...node, config } : node)),
+  }));
+}
 
   function handleToggleCycleBug() {
     commitGraph((cur) => ({
@@ -269,6 +293,7 @@ export default function App() {
     setPendingApproval(null);
     setStatuses({});
     setDetails({});
+    setSidebarTab('trace');
 
     const runId =
       resumePrevious && activeRunId
@@ -280,7 +305,25 @@ export default function App() {
       setActiveRunId(runId);
     }
 
-    let aiAttempts = 0;
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    const attemptsByNode = new Map<string, number>();
+    const outputSchemas = Object.fromEntries(
+      nodes
+        .filter((n) => n.config?.kind === 'ai_extract')
+        .map((n) => [n.id, AiSummaryOutputSchema]),
+    );
+
+    const findApprovalTrigger = (
+      nodeId: string,
+      outputs: Record<string, unknown>,
+    ): Partial<AiSummaryOutput> | undefined => {
+      const upstream = getUpstreamInput(nodeId, edges, outputs);
+      for (const val of Object.values(upstream)) {
+        const candidate = val as Partial<AiSummaryOutput> | undefined;
+        if (candidate?.requiresApproval) return candidate;
+      }
+      return undefined;
+    };
 
     try {
       await runWorkflow({
@@ -288,24 +331,21 @@ export default function App() {
         edges,
         runId,
         completedKeys: completedKeysRef.current,
-        outputSchemas: { ai: AiSummaryOutputSchema },
+        outputSchemas,
         retryPolicy: {
           maxRetries: 2,
           baseDelayMs: 400,
           timeoutMs: 3000,
           jitterMs: 80,
         },
-        requiresApproval: (node, outputs) => {
-          const aiOutput = outputs.ai as AiSummaryOutput | undefined;
-          return node.id === 'save' && Boolean(aiOutput?.requiresApproval);
-        },
+       requiresApproval: (node, outputs) => Boolean(findApprovalTrigger(node.id, outputs)),
         onApprovalRequired: ({ node, outputs }) =>
           new Promise<boolean>((resolve) => {
-            const aiOutput = outputs.ai as AiSummaryOutput | undefined;
+            const trigger = findApprovalTrigger(node.id, outputs);
             setPendingApproval({
               nodeLabel: node.label,
-              summary: aiOutput?.summary ?? 'High-risk action requires approval',
-              riskScore: aiOutput?.riskScore ?? 0,
+              summary: trigger?.summary ?? 'High-risk action requires approval',
+              riskScore: trigger?.riskScore ?? 0,
               resolve,
             });
           }),
@@ -317,56 +357,16 @@ export default function App() {
           setDeadLetters((prev) => [entry, ...prev].slice(0, 5));
         },
         onTraceUpdate: (trace) => {
-        setTraces((prev) => ({ ...prev, [trace.nodeId]: trace }));
+          setTraces((prev) => ({ ...prev, [trace.nodeId]: trace }));
         },
         executeNode: async (node, outputs) => {
-          await wait(NODE_DELAY_MS[node.id] ?? 450);
-          if (node.id === 'ai') {
-            aiAttempts++;
-            if (aiMode === 'flaky' && aiAttempts <= 2) {
-              throw new Error(`504 AI Hiccup (#${aiAttempts})`);
-            }
-            if (aiMode === 'crash') {
-              throw new Error('503 AI Service Unavailable');
-            }
-            if (aiMode === 'hallucinate') {
-              return {
-                summary: 'ok',
-                riskScore: 'super high',
-                requiresApproval: false,
-              };
-            }
-            if (aiMode === 'approval') {
-              return {
-                summary: 'Customer demands $500 refund on invoice #402.',
-                riskScore: 92,
-                requiresApproval: true,
-              };
-            }
-            return {
-              summary: 'Routine support inquiry handled normally.',
-              riskScore: 15,
-              requiresApproval: false,
-            };
-          }
-          if (node.id === 'email') {
-            return {
-              from: 'vip@acme.io',
-              subject: 'Invoice #402 refund request',
-              amountUsd: 500,
-            };
-          }
-          if (node.id === 'spam') {
-            return { isSpam: false, confidence: 0.98 };
-          }
-          if (node.id === 'save') {
-            return {
-              saved: true,
-              reportId: `rpt-${runId.slice(-4)}`,
-              audited: Boolean(outputs.ai),
-            };
-          }
-          return { processedBy: node.label, ok:true};
+          await wait(350);
+          const canvasNode = nodeById.get(node.id);
+          const config = canvasNode?.config ?? createDefaultNodeConfig('transform');
+          const upstream = getUpstreamInput(node.id, edges, outputs);
+          const attempt = (attemptsByNode.get(node.id) ?? 0) + 1;
+          attemptsByNode.set(node.id, attempt);
+          return evaluateNodeConfig(config, upstream, attempt);
         },
       });
     } catch (err) {
@@ -378,11 +378,17 @@ export default function App() {
     }
   }
 
+  const selectedNode = selectedNodeId
+    ? nodes.find((node) => node.id === selectedNodeId) ?? null
+    : null;
+
+ 
+
   return (
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.9 · Live Execution Trace Inspector</span>
+          <span className="badge">FlowForge v0.10 · Live Execution Trace Inspector</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -439,20 +445,6 @@ export default function App() {
         )}
 
         <button
-          className={`btn ${
-            aiMode === 'crash' || aiMode === 'hallucinate'
-              ? 'btn-danger-active'
-              : aiMode === 'flaky' || aiMode === 'approval'
-                ? 'btn-warn-active'
-                : 'btn-secondary'
-          }`}
-          onClick={() => setAiMode((prev) => NEXT_AI_MODE[prev])}
-          disabled={isRunning}
-        >
-          {AI_MODE_LABEL[aiMode]}
-        </button>
-
-        <button
           className={`btn ${hasCycleEdge ? 'btn-danger-active' : 'btn-secondary'}`}
           onClick={handleToggleCycleBug}
           disabled={isRunning}
@@ -490,6 +482,7 @@ export default function App() {
         edges={edges}
         statuses={statuses}
         details={details}
+        traces={traces}
         selectedNodeId={selectedNodeId}
         onSelectNode={setSelectedNodeId}
         onNodeDragStart={handleNodeDragStart}
@@ -508,6 +501,48 @@ export default function App() {
         onSelectNode={setSelectedNodeId}
         />
       </div>
+
+       <section className="sidebar-panel" aria-label="Node configuration and trace panel">
+          <div className="sidebar-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === 'config'}
+              className={`sidebar-tab ${sidebarTab === 'config' ? 'is-active' : ''}`}
+              onClick={() => setSidebarTab('config')}
+            >
+              Config
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sidebarTab === 'trace'}
+              className={`sidebar-tab ${sidebarTab === 'trace' ? 'is-active' : ''}`}
+              onClick={() => setSidebarTab('trace')}
+            >
+              Trace
+            </button>
+          </div>
+
+          {sidebarTab === 'config' ? (
+            <div className="sidebar-content">
+              <NodeConfigPanel
+                node={selectedNode}
+                disabled={isRunning}
+                onUpdateLabel={handleUpdateLabel}
+                onUpdateConfig={handleUpdateConfig}
+              />
+            </div>
+          ) : (
+            <TraceInspector
+              runId={activeRunId}
+              nodes={nodes}
+              traces={traces}
+              selectedNodeId={selectedNodeId}
+              onSelectNode={setSelectedNodeId}
+            />
+          )}
+        </section>
 
       {deadLetters.length > 0 && (
         <section className="dlq-panel" aria-label="Dead-letter trace">
