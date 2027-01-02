@@ -46,4 +46,27 @@ test.describe('FlowForge Visual Workflow Studio E2E', () => {
     await expect(page.getByRole('status')).toContainText('Restored from IndexedDB');
     await expect(page.locator('[data-node-id="step-1"]')).toContainText('Custom Fraud Alert');
   });
+
+    test('saves workflow to PostgreSQL in Alpha workspace and isolates it from Beta workspace', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await page.getByLabel('Workflow name').fill('Alpha Billing Guard');
+    await page.getByRole('button', { name: 'Save to Postgres' }).click();
+
+    await expect(page.locator('.cloud-pill')).toContainText('Synced to Postgres (ws_alpha)');
+    await expect(page.getByLabel('Cloud workflows')).toContainText('Alpha Billing Guard');
+
+    // Switch tenant to ws_beta -> must NOT see ws_alpha's workflow
+    await page.getByLabel('Active workspace').selectOption('ws_beta');
+    await expect(page.locator('.cloud-pill')).toContainText('saved in ws_beta');
+    await expect(page.getByLabel('Cloud workflows')).not.toContainText('Alpha Billing Guard');
+
+    // Switch back to ws_alpha -> workflow is still intact and loadable
+    await page.getByLabel('Active workspace').selectOption('ws_alpha');
+    await expect(page.getByLabel('Cloud workflows')).toContainText('Alpha Billing Guard');
+    await page.getByRole('button', { name: 'Load Cloud' }).click();
+    await expect(page.locator('.cloud-pill')).toContainText('Loaded "Alpha Billing Guard"');
+  });
 });

@@ -30,6 +30,7 @@ import { DEFAULT_PRESET } from './engine/presets';
 import type { WorkflowPreset } from './engine/presets';
 import type { WorkflowDocument } from './engine/workflowStore';
 import { loadWorkflowDraft, saveWorkflowDraft } from './storage/indexedDb';
+import { CloudWorkspaceBar } from './components/CloudWorkspaceBar';
 
 
 interface GraphSnapshot {
@@ -413,7 +414,7 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
     <main className="studio">
       <header className="studio-header">
         <div className="header-top">
-          <span className="badge">FlowForge v0.12 · Live Execution Trace Inspector</span>
+          <span className="badge">FlowForge v0.13 · Multi-Tenant Postgres Studio</span>
           <button
             className="btn btn-secondary btn-compact"
             onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
@@ -426,6 +427,16 @@ function handleUpdateConfig(nodeId: string, config: NodeConfig) {
           Figma-grade Undo/Redo (Ctrl+Z / Ctrl+Shift+Z), keyboard navigation, and live DAG execution.
         </p>
       </header>
+
+      <CloudWorkspaceBar
+      workflowName={workflowName}
+      nodes={nodes}
+      edges={edges}
+      disabled={isRunning}
+      onRenameWorkflow={setWorkflowName}
+      onLoadWorkflow={handleImportWorkflow}
+      onCloudError={(msg) => setErrorMessage(msg)}
+      />
 
       <WorkflowPersistenceBar
         workflowName={workflowName}
